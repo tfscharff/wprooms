@@ -41,7 +41,7 @@ function plus_days( $n ) { return rar_now()->modify( ( $n >= 0 ? '+' : '' ) . $n
 function reserve_req( $over = array() ) {
 	return new WP_REST_Request( array_merge( array(
 		'_wpnonce' => 'good', 'rar_hp' => '', 'room_id' => 'r1', 'date' => plus_days( 1 ), 'start' => '10:00',
-		'duration' => 60, 'first' => 'Ada', 'last' => 'Lovelace', 'email' => 'ada@wheatoncollege.edu',
+		'duration' => 60, 'first' => 'Ada', 'last' => 'Lovelace', 'email' => 'ada@example.edu',
 	), $over ) );
 }
 function denied_reasons() {
@@ -214,20 +214,20 @@ eq( array( 'id' => 'r9', 'name' => 'N', 'capacity' => 3, 'notes' => 'n', 'hidden
 
 /* ---------------- email domains ---------------- */
 
-eq( array( 'wheatoncollege.edu', 'sub.example.org' ), rar_sanitize_domains( array( ' @Wheatoncollege.EDU ', 'sub.example.org', 'wheatoncollege.edu' ) ), 'domains: array normalised' );
+eq( array( 'example.edu', 'sub.example.org' ), rar_sanitize_domains( array( ' @Example.EDU ', 'sub.example.org', 'example.edu' ) ), 'domains: array normalised' );
 eq( array( 'a.edu', 'b.com' ), rar_sanitize_domains( "a.edu;b.com\r\n" ), 'domains: semicolon and newline separators' );
 eq( array(), rar_sanitize_domains( array( 'localhost', '-bad.com', 'bad-.com', 'a..b', '.com', 'a b.com', '','http://a.edu', '<b>a.edu' ) ), 'domains: invalid entries dropped' );
 eq( array(), rar_sanitize_domains( null ), 'domains: null gives none' );
 eq( array(), rar_sanitize_domains( '' ), 'domains: empty string gives none' );
 ok( rar_email_domain_allowed( 'x@anything.com', array() ), 'no domain list: anyone allowed' );
-ok( rar_email_domain_allowed( 'a@wheatoncollege.edu', array( 'wheatoncollege.edu' ) ), 'exact domain allowed' );
-ok( rar_email_domain_allowed( 'a@Mail.WheatonCollege.EDU', array( 'wheatoncollege.edu' ) ), 'subdomain allowed, case-insensitive' );
-ok( ! rar_email_domain_allowed( 'a@notwheatoncollege.edu', array( 'wheatoncollege.edu' ) ), 'look-alike suffix without a dot is refused' );
-ok( ! rar_email_domain_allowed( 'a@wheatoncollege.edu.evil.com', array( 'wheatoncollege.edu' ) ), 'domain as a prefix of another is refused' );
-ok( ! rar_email_domain_allowed( 'no-at-sign', array( 'wheatoncollege.edu' ) ), 'no @ is refused' );
-ok( ! rar_email_domain_allowed( '', array( 'wheatoncollege.edu' ) ), 'empty email is refused' );
+ok( rar_email_domain_allowed( 'a@example.edu', array( 'example.edu' ) ), 'exact domain allowed' );
+ok( rar_email_domain_allowed( 'a@Mail.Example.EDU', array( 'example.edu' ) ), 'subdomain allowed, case-insensitive' );
+ok( ! rar_email_domain_allowed( 'a@notexample.edu', array( 'example.edu' ) ), 'look-alike suffix without a dot is refused' );
+ok( ! rar_email_domain_allowed( 'a@example.edu.evil.com', array( 'example.edu' ) ), 'domain as a prefix of another is refused' );
+ok( ! rar_email_domain_allowed( 'no-at-sign', array( 'example.edu' ) ), 'no @ is refused' );
+ok( ! rar_email_domain_allowed( '', array( 'example.edu' ) ), 'empty email is refused' );
 ok( rar_email_domain_allowed( 'a@b.edu', array( 'x.com', 'b.edu' ) ), 'any listed domain matches' );
-ok( rar_email_domain_allowed( 'a@wheatoncollege.edu@evil.com', array( 'evil.com' ) ), 'the last @ decides the domain' );
+ok( rar_email_domain_allowed( 'a@example.edu@evil.com', array( 'evil.com' ) ), 'the last @ decides the domain' );
 eq( '@a.edu', rar_domains_phrase( array( 'a.edu' ) ), 'domains phrase: one' );
 eq( '@a.edu or @b.edu', rar_domains_phrase( array( 'a.edu', 'b.edu' ) ), 'domains phrase: two' );
 eq( '@a.edu, @b.edu, or @c.edu', rar_domains_phrase( array( 'a.edu', 'b.edu', 'c.edu' ) ), 'domains phrase: three' );
@@ -395,7 +395,7 @@ is_err( $cfg_post['callback']( new WP_REST_Request( array(), 'junk' ) ), 'rar_ba
 is_err( $cfg_post['callback']( new WP_REST_Request( array(), array( 'rules' => array() ) ) ), 'rar_bad', 400, 'POST /config: body without rooms is rejected' );
 ok( ! array_key_exists( 'rar_rooms', $GLOBALS['rar_options'] ), 'POST /config: rejected request saves nothing' );
 $res = $cfg_post['callback']( new WP_REST_Request( array(), array(
-	'rules' => array( 'maxMin' => 9999, 'dailyMaxMin' => 10, 'emailDomains' => '@Wheatoncollege.edu', 'evil' => 1 ),
+	'rules' => array( 'maxMin' => 9999, 'dailyMaxMin' => 10, 'emailDomains' => '@Example.edu', 'evil' => 1 ),
 	'rooms' => array( array( 'id' => 'r1', 'name' => '<script>x</script>Room', 'capacity' => '3', 'junk' => 'y' ) ),
 	'extra' => 'dropped',
 ) ) );
@@ -405,7 +405,7 @@ eq( 480, $res['rules']['maxMin'], 'POST /config: sanitized rules echoed back' );
 $saved = $GLOBALS['rar_options']['rar_rooms'];
 eq( array( 'rules', 'rooms' ), array_keys( $saved ), 'POST /config: only rules and rooms stored' );
 eq( 'xRoom', $saved['rooms'][0]['name'], 'POST /config: room name sanitized before saving' );
-eq( array( 'wheatoncollege.edu' ), $saved['rules']['emailDomains'], 'POST /config: domains normalised before saving' );
+eq( array( 'example.edu' ), $saved['rules']['emailDomains'], 'POST /config: domains normalised before saving' );
 eq( 480, $saved['rules']['dailyMaxMin'], 'POST /config: daily limit raised to max length' );
 ok( ! isset( $saved['rooms'][0]['junk'] ) && ! isset( $saved['rules']['evil'] ), 'POST /config: unknown keys not stored' );
 
@@ -569,18 +569,18 @@ if ( $nowMin > 60 && $nowMin < 1380 ) {
 fresh();
 set_hours( day9to5() );
 $date = plus_days( 1 );
-$r = rar_reserve( reserve_req( array( 'date' => $date, 'start' => '10:00', 'duration' => 90, 'first' => '<b>Ada</b>', 'last' => "Love<i>lace</i>", 'email' => ' Ada@WheatonCollege.edu ' ) ) );
+$r = rar_reserve( reserve_req( array( 'date' => $date, 'start' => '10:00', 'duration' => 90, 'first' => '<b>Ada</b>', 'last' => "Love<i>lace</i>", 'email' => ' Ada@Example.edu ' ) ) );
 eq( array( 'ok' => true, 'token' => str_repeat( 'A', 32 ) ), $r, 'reserve: success returns ok and the cancel token' );
 $sql = $wpdb->queries[0];
 eq( 3, substr_count( $sql, "'" . $date . " 1" ) , 'reserve: one row per 30-minute slot (3 for 90 minutes)' );
 foreach ( array( '10:00:00', '10:30:00', '11:00:00' ) as $t ) { ok( false !== strpos( $sql, "'$date $t'" ), "reserve: slot row $date $t" ); }
 ok( false === strpos( $sql, "'$date 11:30:00'" ), 'reserve: no slot row after the end time' );
 ok( false !== strpos( $sql, "'Ada'" ) && false !== strpos( $sql, "'Lovelace'" ), 'reserve: names saved without HTML' );
-ok( false !== strpos( $sql, "'Ada@WheatonCollege.edu'" ), 'reserve: email saved after sanitizing' );
+ok( false !== strpos( $sql, "'Ada@Example.edu'" ), 'reserve: email saved after sanitizing' );
 ok( false !== strpos( $sql, "'r1'" ), 'reserve: room id saved' );
 eq( 1, count( $GLOBALS['rar_mail'] ), 'reserve: exactly one confirmation email' );
 $mail = $GLOBALS['rar_mail'][0];
-eq( 'Ada@WheatonCollege.edu', $mail['to'], 'email: goes to the sanitized booker address' );
+eq( 'Ada@Example.edu', $mail['to'], 'email: goes to the sanitized booker address' );
 eq( 'Room reservation confirmed — Study Room 1 on ' . $date, $mail['subject'], 'email: subject names room and date' );
 ok( false !== strpos( $mail['body'], 'Time: 10:00 – 11:30' ), 'email: body has start and end time' );
 ok( false !== strpos( $mail['body'], 'Room: Study Room 1' ) && false !== strpos( $mail['body'], 'Date: ' . $date ), 'email: body has room and date' );
@@ -612,14 +612,14 @@ eq( array(), denied_reasons(), 'reserve: database failure is not logged as turne
 // Email domain rule.
 fresh();
 set_hours( day9to5() );
-set_rules( array( 'emailDomains' => array( 'wheatoncollege.edu' ) ) );
+set_rules( array( 'emailDomains' => array( 'example.edu' ) ) );
 is_err( rar_reserve( reserve_req( array( 'email' => 'a@gmail.com' ) ) ), 'rar_email_domain', 400, 'reserve: email outside the allowed domains' );
 eq( array( 'domain' ), denied_reasons(), 'reserve: domain refusal is logged' );
-ok( false !== strpos( rar_reserve( reserve_req( array( 'email' => 'a@gmail.com' ) ) )->get_error_message(), '@wheatoncollege.edu' ), 'reserve: domain message names the allowed domain' );
-$r = rar_reserve( reserve_req( array( 'email' => 'a@lib.wheatoncollege.edu' ) ) );
+ok( false !== strpos( rar_reserve( reserve_req( array( 'email' => 'a@gmail.com' ) ) )->get_error_message(), '@example.edu' ), 'reserve: domain message names the allowed domain' );
+$r = rar_reserve( reserve_req( array( 'email' => 'a@lib.example.edu' ) ) );
 ok( is_array( $r ), 'reserve: subdomain of an allowed domain can book' );
 $wpdb->reset();
-is_err( rar_reserve( reserve_req( array( 'email' => 'a@wheatoncollege.edu.evil.com' ) ) ), 'rar_email_domain', 400, 'reserve: look-alike domain refused' );
+is_err( rar_reserve( reserve_req( array( 'email' => 'a@example.edu.evil.com' ) ) ), 'rar_email_domain', 400, 'reserve: look-alike domain refused' );
 $wpdb->reset();
 rar_reserve( reserve_req( array( 'email' => 'a@gmail.com', 'room_id' => '<x>', 'start' => '9', 'duration' => 99999, 'date' => 'bad' ) ) );
 $logged = $wpdb->inserts[0][1];

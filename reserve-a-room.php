@@ -815,7 +815,7 @@ function rar_editor_markup() {
       Patrons can still switch between 12h and 24h.</p>
     <div class="domains">
       <label for="rar-admin-domains">Allowed email domains</label>
-      <textarea id="rar-admin-domains" rows="3" placeholder="wheatoncollege.edu" aria-describedby="rar-admin-domains-hint"></textarea>
+      <textarea id="rar-admin-domains" rows="3" placeholder="example.edu" aria-describedby="rar-admin-domains-hint"></textarea>
       <p class="hint" id="rar-admin-domains-hint">One per line (or separated by commas). Only email addresses at these domains — or their
         subdomains — can book. Leave empty to let anyone book.</p>
     </div>
