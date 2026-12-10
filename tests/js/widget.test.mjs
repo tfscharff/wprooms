@@ -233,14 +233,14 @@ test('server error message is shown; "just booked" reloads the grid', async () =
 
 test('allowed-domain mirror: exact, subdomain and case-insensitive match; lookalikes rejected', async () => {
 	const accepts = {
-		'a@wheaton.edu': true, 'a@WHEATON.EDU': true, 'a@lib.wheaton.edu': true, 'a@x.y.wheaton.edu': true,
-		'a@notwheaton.edu': false, 'a@wheaton.edu.evil.com': false, 'a@wheaton.com': false, 'a@edu': false,
+		'a@example.edu': true, 'a@EXAMPLE.EDU': true, 'a@lib.example.edu': true, 'a@x.y.example.edu': true,
+		'a@notexample.edu': false, 'a@example.edu.evil.com': false, 'a@example.com': false, 'a@edu': false,
 	};
 	for (const [email, ok] of Object.entries(accepts)) {
-		const env = await boot({ cfg: { domains: ['wheaton.edu'] } });
+		const env = await boot({ cfg: { domains: ['example.edu'] } });
 		await openAndFill(env, { email });
 		assert.equal(env.posted !== null, ok, email);
-		if (!ok) assert.equal(env.errs.email.textContent, email === 'a@edu' ? 'Enter a valid email.' : 'Use an @wheaton.edu email address.', email);
+		if (!ok) assert.equal(env.errs.email.textContent, email === 'a@edu' ? 'Enter a valid email.' : 'Use an @example.edu email address.', email);
 	}
 });
 
