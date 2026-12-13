@@ -77,6 +77,31 @@ test('rules from the server fill the form; time format shows 12 only for "12"', 
 	assert.equal(env2.el('rar-admin-fmt').value, '24');
 });
 
+test('reply-to address: filled from the server, saved trimmed, notice hidden once set', async () => {
+	const env = await boot({ server: { rules: { replyTo: 'library@example.edu' }, rooms: [] } });
+	assert.equal(env.el('rar-admin-replyto').value, 'library@example.edu');
+	assert.equal(env.el('rar-admin-replyto-notice').hidden, true);
+	env.el('rar-admin-replyto').value = '  desk@example.org ';
+	env.el('rar-admin-save').onclick();
+	await flush();
+	assert.equal(env.posts[0].rules.replyTo, 'desk@example.org');
+	const empty = await boot({ server: { rules: {}, rooms: [] } });
+	assert.equal(empty.el('rar-admin-replyto').value, '');
+	assert.equal(empty.el('rar-admin-replyto-notice').hidden, false);
+	empty.el('rar-admin-save').onclick();
+	await flush();
+	assert.equal(empty.posts[0].rules.replyTo, '');
+});
+
+test('the editor loads its settings with the REST nonce (so staff-only fields come back)', async () => {
+	const seen = [];
+	const document = { getElementById: () => new FakeEl('div'), createElement: t => new FakeEl(t), createTextNode: t => { const n = new FakeEl('#text'); n.textContent = t; return n; } };
+	const fetch = (url, opts) => { seen.push(opts); return Promise.resolve(jsonResponse({ rules: {}, rooms: [] })); };
+	runScript(SOURCE, { document, fetch, RAR_ADMIN: { root: '/cfg', nonce: 'N' }, Date: FakeDate, confirm: () => true });
+	await flush();
+	assert.equal(seen[0].headers['X-WP-Nonce'], 'N');
+});
+
 test('no rooms: shows the empty-state hint', async () => {
 	const env = await boot();
 	assert.match(env.el('rar-admin-rooms').children[0].textContent, /No rooms yet/);
