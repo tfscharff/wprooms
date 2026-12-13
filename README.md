@@ -64,7 +64,7 @@ The `tests/` folder is not part of the release zip.
 
 This project uses [Semantic Versioning](https://semver.org/).
 
-### Unreleased
+### 2.3.0
 - New **Reply-to address** setting under Rules. When a patron replies to a confirmation
   email, the reply goes to this address. Leave it empty and the email has no reply-to, so
   replies go to the site's normal From address. The address used to be built into the plugin.
