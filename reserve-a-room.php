@@ -16,7 +16,6 @@ define( 'RAR_OPTION', 'rar_rooms' );
 // get_file_data() so the constant can never drift from the canonical Version: field.
 define( 'RAR_VERSION', get_file_data( __FILE__, array( 'Version' => 'Version' ) )['Version'] );
 define( 'RAR_DB_VERSION', '3' );
-define( 'RAR_REPLY_TO', 'library@wheatoncollege.edu' );
 
 function rar_table() {
 	global $wpdb;
@@ -135,7 +134,7 @@ add_action( 'plugins_loaded', function () {
 
 function rar_defaults() {
 	return array(
-		'rules' => array( 'slotMin' => 30, 'maxMin' => 120, 'advanceDays' => 14, 'dailyMaxMin' => 0, 'timeFormat' => '24', 'emailDomains' => array() ),
+		'rules' => array( 'slotMin' => 30, 'maxMin' => 120, 'advanceDays' => 14, 'dailyMaxMin' => 0, 'timeFormat' => '24', 'emailDomains' => array(), 'replyTo' => '' ),
 		'rooms' => array(
 			array( 'id' => 'r1', 'name' => 'Study Room 1', 'capacity' => 4, 'notes' => '' ),
 			array( 'id' => 'r2', 'name' => 'Study Room 2', 'capacity' => 4, 'notes' => '' ),
@@ -191,6 +190,9 @@ function rar_sanitize( $in ) {
 	$out['rules']['timeFormat'] = ( isset( $r['timeFormat'] ) && is_scalar( $r['timeFormat'] ) && '12' === (string) $r['timeFormat'] ) ? '12' : '24';
 	// Allowed email domains (empty = anyone). Accepts an array or a comma/space/newline-separated string.
 	$out['rules']['emailDomains'] = rar_sanitize_domains( isset( $r['emailDomains'] ) ? $r['emailDomains'] : array() );
+	// Reply-To for confirmation emails ('' = send no Reply-To header).
+	$reply = isset( $r['replyTo'] ) && is_scalar( $r['replyTo'] ) ? sanitize_email( trim( (string) $r['replyTo'] ) ) : '';
+	$out['rules']['replyTo'] = ( '' !== $reply && is_email( $reply ) ) ? $reply : '';
 
 	$rooms = isset( $in['rooms'] ) && is_array( $in['rooms'] ) ? $in['rooms'] : array();
 	$used  = array();
@@ -429,6 +431,8 @@ add_action( 'rest_api_init', function () {
 		'permission_callback' => '__return_true',
 		'callback'            => function () {
 			$cfg = rar_get();
+			// The reply-to address is a staff setting: only the editor (sent with a REST nonce) sees it.
+			if ( ! current_user_can( 'edit_pages' ) ) { unset( $cfg['rules']['replyTo'] ); }
 			return rest_ensure_response( array(
 				'rules'      => $cfg['rules'],
 				'rooms'      => array_map( 'rar_public_room', $cfg['rooms'] ),
@@ -693,7 +697,9 @@ function rar_email_confirm( $to, $room_name, $date, $startHHMM, $endHHMM, $token
 		'Need to cancel? Use this link:',
 		$cancel,
 	);
-	$headers = array( 'Reply-To: ' . RAR_REPLY_TO );
+	// No Reply-To when the setting is empty: replies then go to the site's normal From address.
+	$reply   = rar_get()['rules']['replyTo'];
+	$headers = is_string( $reply ) && '' !== $reply ? array( 'Reply-To: ' . $reply ) : array();
 	if ( ! wp_mail( $to, $subject, implode( "\n", $lines ), $headers ) ) {
 		error_log( 'reserve-a-room: confirmation email failed for ' . $to );
 	}
@@ -758,6 +764,10 @@ function rar_admin_page() {
 	$nonce = wp_create_nonce( 'wp_rest' );
 	echo '<div class="wrap"><h1>Reserve a Room</h1>';
 	echo '<p style="max-width:680px;color:#555">Add each bookable room and set the rules, then click <strong>Save &amp; publish</strong>. Bookable hours come automatically from <strong>Library Hours</strong> — rooms can only be booked when the library is open. Show the booking grid on any page with <code>[reserve_a_room]</code>.</p>';
+	// Shown on this screen only, while the reply-to address is empty (as it is after updating from 2.2.x).
+	if ( '' === rar_get()['rules']['replyTo'] ) {
+		echo '<div class="notice notice-warning" id="rar-admin-replyto-notice"><p><strong>The reply-to address is not set.</strong> Replies to confirmation emails go to the site’s normal From address. Set <strong>Reply-to address</strong> under Rules below, then click <strong>Save &amp; publish</strong>.</p></div>';
+	}
 	echo '<script>window.RAR_ADMIN=' . wp_json_encode( array( 'root' => $root, 'nonce' => $nonce ) ) . ';</script>';
 	echo rar_editor_markup(); // phpcs:ignore WordPress.Security.EscapeOutput
 	echo '</div>';
@@ -784,6 +794,7 @@ function rar_editor_markup() {
   #rar-admin select{font:inherit;padding:5px 8px;border:1px solid var(--line);border-radius:6px}
   #rar-admin .domains{margin-top:14px}
   #rar-admin .domains label{color:#1a1a1a}
+  #rar-admin input[type=email]{width:100%;max-width:420px;font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:6px;box-sizing:border-box}
   #rar-admin textarea{width:100%;max-width:420px;font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:6px;box-sizing:border-box}
   #rar-admin .bar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:8px}
   #rar-admin .status{font-weight:600}
@@ -819,6 +830,12 @@ function rar_editor_markup() {
       <p class="hint" id="rar-admin-domains-hint">One per line (or separated by commas). Only email addresses at these domains — or their
         subdomains — can book. Leave empty to let anyone book.</p>
     </div>
+    <div class="domains">
+      <label for="rar-admin-replyto">Reply-to address</label>
+      <input type="email" id="rar-admin-replyto" placeholder="library@example.edu" aria-describedby="rar-admin-replyto-hint">
+      <p class="hint" id="rar-admin-replyto-hint">When a patron replies to a confirmation email, the reply goes to this address.
+        Leave empty to send replies to the site’s normal From address.</p>
+    </div>
   </div>
   <div id="rar-admin-rooms"></div>
   <div class="bar"><button type="button" class="b sec" id="rar-admin-add">+ Add a room</button></div>
@@ -827,7 +844,7 @@ function rar_editor_markup() {
 <script>
 (function(){
 "use strict";
-var data={rules:{slotMin:30,maxMin:120,advanceDays:14,dailyMaxMin:0,timeFormat:"24",emailDomains:[]},rooms:[]};
+var data={rules:{slotMin:30,maxMin:120,advanceDays:14,dailyMaxMin:0,timeFormat:"24",emailDomains:[],replyTo:""},rooms:[]};
 function el(t,c){var e=document.createElement(t);if(c)e.className=c;return e;}
 function renderRooms(){
   var wrap=document.getElementById("rar-admin-rooms");wrap.innerHTML="";
@@ -892,6 +909,8 @@ function fillRules(){
   document.getElementById("rar-admin-daily").value=data.rules.dailyMaxMin||0;
   document.getElementById("rar-admin-fmt").value=data.rules.timeFormat==="12"?"12":"24";
   document.getElementById("rar-admin-domains").value=(data.rules.emailDomains||[]).join("\n");
+  document.getElementById("rar-admin-replyto").value=data.rules.replyTo||"";
+  var note=document.getElementById("rar-admin-replyto-notice");if(note&&data.rules.replyTo)note.hidden=true;
 }
 function flash(m,bad){var s=document.getElementById("rar-admin-status");s.textContent=m;s.style.color=bad?"#b42318":"#1a7f37";}
 document.getElementById("rar-admin-add").onclick=function(){data.rooms.push({id:"",name:"",capacity:4,notes:"",hidden:false,hideFrom:"",hideUntil:""});renderRooms();};
@@ -902,6 +921,7 @@ document.getElementById("rar-admin-save").onclick=function(){
   if(!(data.rules.dailyMaxMin>0))data.rules.dailyMaxMin=0;
   data.rules.timeFormat=document.getElementById("rar-admin-fmt").value;
   data.rules.emailDomains=document.getElementById("rar-admin-domains").value.split(/[\s,;]+/).filter(Boolean);
+  data.rules.replyTo=document.getElementById("rar-admin-replyto").value.trim();
   flash("Saving…");
   fetch(RAR_ADMIN.root,{method:"POST",headers:{"Content-Type":"application/json","X-WP-Nonce":RAR_ADMIN.nonce},body:JSON.stringify(data)})
     .then(function(r){if(!r.ok)throw 0;return r.json();})
@@ -912,7 +932,7 @@ document.getElementById("rar-admin-save").onclick=function(){
     })
     .catch(function(){flash("Save failed — please try again or reload.",true);});
 };
-fetch(RAR_ADMIN.root).then(function(r){return r.json();}).then(function(d){
+fetch(RAR_ADMIN.root,{headers:{"X-WP-Nonce":RAR_ADMIN.nonce}}).then(function(r){return r.json();}).then(function(d){
   data.rooms=(d.rooms||[]).map(function(x){return{id:x.id,name:x.name,capacity:x.capacity,notes:x.notes,hidden:!!x.hidden,hideFrom:x.hideFrom||"",hideUntil:x.hideUntil||""};});
   data.rules=d.rules||data.rules;
   fillRules();

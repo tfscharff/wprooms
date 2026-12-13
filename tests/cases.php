@@ -72,7 +72,8 @@ eq( 4, count( $GLOBALS['rar_routes'] ), 'four REST routes registered (config GET
 
 fresh();
 $d = rar_defaults();
-eq( array( 'slotMin', 'maxMin', 'advanceDays', 'dailyMaxMin', 'timeFormat', 'emailDomains' ), array_keys( $d['rules'] ), 'default rule keys' );
+eq( array( 'slotMin', 'maxMin', 'advanceDays', 'dailyMaxMin', 'timeFormat', 'emailDomains', 'replyTo' ), array_keys( $d['rules'] ), 'default rule keys' );
+eq( '', $d['rules']['replyTo'], 'reply-to address is empty by default' );
 eq( 2, count( $d['rooms'] ), 'two default rooms' );
 eq( $d, rar_get(), 'missing option reads as defaults' );
 $GLOBALS['rar_options']['rar_rooms'] = 'junk';
@@ -89,6 +90,7 @@ eq( array(), $g['rooms'], 'missing rooms becomes an empty list (not the default 
 eq( 60, $g['rules']['maxMin'], 'stored rule kept' );
 eq( 14, $g['rules']['advanceDays'], 'rule added after first save is back-filled (advanceDays)' );
 eq( array(), $g['rules']['emailDomains'], 'rule added after first save is back-filled (emailDomains)' );
+eq( '', $g['rules']['replyTo'], 'rule added after first save is back-filled (replyTo, empty on an upgraded site)' );
 $GLOBALS['rar_options']['rar_rooms'] = array( 'rules' => array(), 'rooms' => 'junk' );
 eq( array(), rar_get()['rooms'], 'non-array rooms becomes an empty list' );
 
@@ -97,11 +99,11 @@ eq( array(), rar_get()['rooms'], 'non-array rooms becomes an empty list' );
 $s = rar_sanitize( 'junk' );
 eq( array( 'rules', 'rooms' ), array_keys( $s ), 'junk input: only rules and rooms keys' );
 eq( array(), $s['rooms'], 'junk input: no rooms' );
-eq( array( 'slotMin' => 30, 'maxMin' => 120, 'advanceDays' => 14, 'dailyMaxMin' => 0, 'timeFormat' => '24', 'emailDomains' => array() ), $s['rules'], 'junk input: default rules' );
+eq( array( 'slotMin' => 30, 'maxMin' => 120, 'advanceDays' => 14, 'dailyMaxMin' => 0, 'timeFormat' => '24', 'emailDomains' => array(), 'replyTo' => '' ), $s['rules'], 'junk input: default rules' );
 eq( $s, rar_sanitize( null ), 'null input same as junk' );
 eq( $s, rar_sanitize( array( 'rules' => 'x', 'rooms' => 'y' ) ), 'non-array rules and rooms ignored' );
 eq( 30, rar_sanitize( array( 'rules' => array( 'slotMin' => 15 ) ) )['rules']['slotMin'], 'slotMin is fixed at 30' );
-eq( array( 'slotMin', 'maxMin', 'advanceDays', 'dailyMaxMin', 'timeFormat', 'emailDomains' ), array_keys( rar_sanitize( array( 'rules' => array( 'evil' => 1 ) ) )['rules'] ), 'unknown rule keys dropped' );
+eq( array( 'slotMin', 'maxMin', 'advanceDays', 'dailyMaxMin', 'timeFormat', 'emailDomains', 'replyTo' ), array_keys( rar_sanitize( array( 'rules' => array( 'evil' => 1 ) ) )['rules'] ), 'unknown rule keys dropped' );
 
 $rules = function ( $r ) { return rar_sanitize( array( 'rules' => $r ) )['rules']; };
 eq( 30, $rules( array( 'maxMin' => 0 ) )['maxMin'], 'maxMin 0 raised to 30' );
@@ -127,6 +129,18 @@ eq( '12', $rules( array( 'timeFormat' => 12 ) )['timeFormat'], 'timeFormat int 1
 eq( '24', $rules( array( 'timeFormat' => 'bogus' ) )['timeFormat'], 'timeFormat junk becomes 24' );
 eq( array( 'a.edu', 'b.edu' ), $rules( array( 'emailDomains' => "a.edu\n@B.edu, a.edu" ) )['emailDomains'], 'emailDomains string: split, lowercased, de-duplicated' );
 eq( array(), $rules( array( 'emailDomains' => 42 ) )['emailDomains'], 'emailDomains junk scalar gives none' );
+eq( 'library@example.edu', $rules( array( 'replyTo' => '  library@example.edu ' ) )['replyTo'], 'replyTo: valid address kept, spaces trimmed' );
+eq( '', $rules( array( 'replyTo' => 'not an address' ) )['replyTo'], 'replyTo: not an email becomes empty' );
+eq( '', $rules( array( 'replyTo' => '' ) )['replyTo'], 'replyTo: empty stays empty' );
+eq( '', $rules( array() )['replyTo'], 'replyTo: missing becomes empty' );
+ok( 0 === preg_match( '/[\r\n]/', $rules( array( 'replyTo' => "a@example.org\r\nBcc: x@example.org" ) )['replyTo'] ), 'replyTo: no line breaks survive (no header injection)' );
+foreach ( array( 'array' => array( 'a@example.org' ), 'object' => new stdClass(), 'null' => null ) as $label => $v ) {
+	list( $res, $m ) = array( null, array() );
+	set_error_handler( function ( $no, $str ) use ( &$m ) { $m[] = $str; return true; } );
+	$res = $rules( array( 'replyTo' => $v ) )['replyTo'];
+	restore_error_handler();
+	eq( array( '', array() ), array( $res, $m ), "replyTo $label: empty, no warning" );
+}
 
 /* ---------------- rar_sanitize: rooms ---------------- */
 
@@ -381,6 +395,22 @@ eq( 90, $out['rules']['maxMin'], 'GET /config: stored rule returned' );
 ok( false === strpos( json_encode( $out ), 'leak@example.edu' ), 'GET /config: unknown fields on a room are not exposed' );
 set_hours( day9to5() );
 eq( true, $cfg_get['callback']()['hoursReady'], 'GET /config: hoursReady true when hours exist' );
+$GLOBALS['rar_options']['rar_rooms']['rules']['replyTo'] = 'library@example.edu';
+eq( 'library@example.edu', $cfg_get['callback']()['rules']['replyTo'], 'GET /config: staff see the reply-to address' );
+$GLOBALS['rar_can'] = false;
+$out = $cfg_get['callback']();
+ok( ! isset( $out['rules']['replyTo'] ) && false === strpos( json_encode( $out ), 'library@example.edu' ), 'GET /config: the public do not see the reply-to address' );
+$GLOBALS['rar_can'] = true;
+
+/* ---------------- admin page: reply-to notice ---------------- */
+
+fresh();
+ob_start(); rar_admin_page(); $html = ob_get_clean();
+ok( false !== strpos( $html, 'id="rar-admin-replyto-notice"' ) && false !== strpos( $html, 'The reply-to address is not set.' ), 'admin page: notice while the reply-to address is empty' );
+ok( false !== strpos( $html, '<label for="rar-admin-replyto">Reply-to address</label>' ), 'admin page: Reply-to address field' );
+set_rules( array( 'replyTo' => 'library@example.edu' ) );
+ob_start(); rar_admin_page(); $html = ob_get_clean();
+ok( false === strpos( $html, 'id="rar-admin-replyto-notice"' ) && false === strpos( $html, 'The reply-to address is not set.' ),'admin page: no notice once the reply-to address is set' );
 
 /* ---------------- REST: POST /config (staff only) ---------------- */
 
@@ -395,7 +425,7 @@ is_err( $cfg_post['callback']( new WP_REST_Request( array(), 'junk' ) ), 'rar_ba
 is_err( $cfg_post['callback']( new WP_REST_Request( array(), array( 'rules' => array() ) ) ), 'rar_bad', 400, 'POST /config: body without rooms is rejected' );
 ok( ! array_key_exists( 'rar_rooms', $GLOBALS['rar_options'] ), 'POST /config: rejected request saves nothing' );
 $res = $cfg_post['callback']( new WP_REST_Request( array(), array(
-	'rules' => array( 'maxMin' => 9999, 'dailyMaxMin' => 10, 'emailDomains' => '@Example.edu', 'evil' => 1 ),
+	'rules' => array( 'maxMin' => 9999, 'dailyMaxMin' => 10, 'emailDomains' => '@Example.edu', 'replyTo' => ' desk@example.org ', 'evil' => 1 ),
 	'rooms' => array( array( 'id' => 'r1', 'name' => '<script>x</script>Room', 'capacity' => '3', 'junk' => 'y' ) ),
 	'extra' => 'dropped',
 ) ) );
@@ -407,6 +437,7 @@ eq( array( 'rules', 'rooms' ), array_keys( $saved ), 'POST /config: only rules a
 eq( 'xRoom', $saved['rooms'][0]['name'], 'POST /config: room name sanitized before saving' );
 eq( array( 'example.edu' ), $saved['rules']['emailDomains'], 'POST /config: domains normalised before saving' );
 eq( 480, $saved['rules']['dailyMaxMin'], 'POST /config: daily limit raised to max length' );
+eq( 'desk@example.org', $saved['rules']['replyTo'], 'POST /config: reply-to address sanitized and saved' );
 ok( ! isset( $saved['rooms'][0]['junk'] ) && ! isset( $saved['rules']['evil'] ), 'POST /config: unknown keys not stored' );
 
 /* ---------------- rar_bookings_in_hidden_rooms ---------------- */
@@ -585,7 +616,20 @@ eq( 'Room reservation confirmed — Study Room 1 on ' . $date, $mail['subject'],
 ok( false !== strpos( $mail['body'], 'Time: 10:00 – 11:30' ), 'email: body has start and end time' );
 ok( false !== strpos( $mail['body'], 'Room: Study Room 1' ) && false !== strpos( $mail['body'], 'Date: ' . $date ), 'email: body has room and date' );
 ok( false !== strpos( $mail['body'], 'https://example.test/?rar_cancel=' . str_repeat( 'A', 32 ) ), 'email: body has the cancel link with the token' );
-eq( array( 'Reply-To: ' . RAR_REPLY_TO ), $mail['headers'], 'email: reply-to header' );
+eq( array(), $mail['headers'], 'email: no Reply-To header while the setting is empty' );
+ok( ! defined( 'RAR_REPLY_TO' ), 'no hardcoded reply-to address' );
+$GLOBALS['rar_mail'] = array();
+rar_email_confirm( 'ada@example.edu', 'Quiet', $date, '10:00', '11:00', str_repeat( 'B', 32 ) );
+eq( array(), $GLOBALS['rar_mail'][0]['headers'], 'email: no Reply-To header with no stored setting' );
+set_rules( array( 'replyTo' => 'library@example.edu' ) );
+$GLOBALS['rar_mail'] = array();
+rar_email_confirm( 'ada@example.edu', 'Quiet', $date, '10:00', '11:00', str_repeat( 'B', 32 ) );
+eq( array( 'Reply-To: library@example.edu' ), $GLOBALS['rar_mail'][0]['headers'], 'email: Reply-To header uses the setting' );
+set_rules( array( 'replyTo' => array( 'junk' ) ) );
+$GLOBALS['rar_mail'] = array();
+rar_email_confirm( 'ada@example.edu', 'Quiet', $date, '10:00', '11:00', str_repeat( 'B', 32 ) );
+eq( array(), $GLOBALS['rar_mail'][0]['headers'], 'email: a malformed stored setting sends no Reply-To' );
+fresh(); set_hours( day9to5() );
 eq( array(), denied_reasons(), 'reserve: a good booking logs nothing as turned away' );
 
 $wpdb->reset(); $GLOBALS['rar_mail'] = array(); $GLOBALS['rar_mail_ok'] = false;

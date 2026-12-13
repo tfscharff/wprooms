@@ -8,7 +8,7 @@ plugin. Replaces LibCal Spaces.
 - Per-room booking rules, including an optional daily booking limit per patron
 - Optionally restrict bookings to one or more email domains
 - Choose whether the booking grid shows 12-hour or 24-hour times by default
-- Confirmation and cancellation emails
+- Confirmation and cancellation emails, with an optional reply-to address
 - Stores bookings in a dedicated database table
 - Hide a room temporarily (renovation, cleaning) for a date range or until you turn it back on
 - Statistics dashboard for space and staffing planning, with CSV export
@@ -63,6 +63,14 @@ The `tests/` folder is not part of the release zip.
 ## Changelog
 
 This project uses [Semantic Versioning](https://semver.org/).
+
+### Unreleased
+- New **Reply-to address** setting under Rules. When a patron replies to a confirmation
+  email, the reply goes to this address. Leave it empty and the email has no reply-to, so
+  replies go to the site's normal From address. The address used to be built into the plugin.
+- After updating, the setting starts empty. Until it is filled in, the Reserve a Room page
+  shows a notice saying the reply-to address is not set.
+- The reply-to address is shown only to staff, not in the public booking settings.
 
 ### 2.2.1
 - Fix PHP warnings when a settings save contains malformed values (for example a list where
